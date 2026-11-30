@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Message &amp; Image Encrypter</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:#1b1d21; --panel:#25282d; --panel2:#2c3036; --ink:#e9ebee; --muted:#9ba2ac; --line:#3a3f47;
+    --accent:#4fd1c5; --accent-ink:#06201e; --soft:#1f3b39;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:1000px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:2rem; margin:0 0 4px; letter-spacing:-0.02em; }
+  .sub { color:var(--muted); margin:0 0 28px; max-width:60ch; }
+  .inputs { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .drop { position:relative; background:var(--panel); border:2px dashed var(--line); border-radius:12px;
+          min-height:220px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          text-align:center; padding:16px; cursor:pointer; transition:border-color .15s, background .15s; overflow:hidden; }
+  .drop:hover, .drop.over { border-color:var(--accent); background:var(--soft); }
+  .drop:focus-within { outline:3px solid var(--accent); outline-offset:2px; }
+  .drop input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .drop strong { display:block; font-size:1.05rem; }
+  .drop span { color:var(--muted); font-size:.9rem; }
+  .drop img { max-width:100%; max-height:200px; border-radius:6px; }
+  .drop.filled { border-style:solid; }
+  .drop .name { margin-top:8px; font-size:.85rem; color:var(--muted); word-break:break-all; }
+  .controls { margin:24px 0; background:var(--panel); border:1px solid var(--line); border-radius:12px;
+              padding:16px 20px; display:flex; flex-wrap:wrap; gap:20px; align-items:center; justify-content:space-between; }
+  .slider { flex:1 1 280px; }
+  .slider label { display:flex; justify-content:space-between; font-weight:600; }
+  .slider output { color:var(--accent); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .hint { color:var(--muted); font-size:.85rem; margin:2px 0 0; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:12px 22px; cursor:pointer;
+           background:var(--accent); color:var(--accent-ink); transition:transform .1s, opacity .15s; }
+  button:hover:not(:disabled) { transform:translateY(-1px); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button:focus-visible, a.dl:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .results { display:none; }
+  .results.show { display:block; }
+  .results h2 { font-size:1.2rem; margin:8px 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .card h3 { margin:0 0 2px; font-size:1rem; }
+  .card p { margin:0 0 10px; color:var(--muted); font-size:.85rem; }
+  .card canvas { width:100%; height:auto; display:block; border-radius:6px; background:
+      repeating-conic-gradient(var(--line) 0% 25%, transparent 0% 50%) 50% / 16px 16px; }
+  a.dl { display:inline-block; margin-top:10px; font-size:.9rem; font-weight:600; color:var(--accent); text-decoration:none; }
+  a.dl:hover { text-decoration:underline; }
+  .compare { margin-top:16px; }
+  .compare .card canvas { cursor:ew-resize; }
+  .error { color:#c0392b; margin:8px 0 0; min-height:1.3em; font-size:.9rem; }
+  @media (max-width:640px) { .inputs, .grid { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+
+  .tabs { display:flex; gap:8px; margin:0 0 20px; }
+  .tab { background:var(--panel); color:var(--ink); border:1px solid var(--line); }
+  .tab[aria-selected=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .mode[hidden] { display:none; }
+  .field { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
+  .field label { font-weight:600; display:block; margin-bottom:6px; }
+  textarea, input[type=password], input[type=text] { width:100%; font:inherit; color:var(--ink); background:var(--bg);
+      border:1px solid var(--line); border-radius:8px; padding:10px; }
+  textarea { min-height:110px; resize:vertical; }
+  textarea:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .stat { font-variant-numeric:tabular-nums; margin:0 0 8px; }
+  .stat b { color:var(--accent); }
+  .opts { display:flex; flex-wrap:wrap; gap:20px; align-items:center; margin-top:8px; }
+  .opts label { display:flex; gap:8px; align-items:center; font-weight:500; margin:0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:640px) { .two { grid-template-columns:1fr; } }
+
+  .explain { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px 24px; margin:0 0 28px; }
+  .explain h2 { margin:0 0 6px; font-size:1.25rem; }
+  .explain > p { margin:0 0 18px; color:var(--muted); max-width:70ch; }
+  .methods { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .method { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .method h3 { margin:0 0 12px; font-size:1rem; }
+  .steps { list-style:none; margin:0; padding:0; counter-reset:step; display:grid; gap:10px; }
+  .steps li { counter-increment:step; display:grid; grid-template-columns:26px 1fr; gap:12px; align-items:start; font-size:.92rem; line-height:1.45; }
+  .steps li::before { content:counter(step); width:26px; height:26px; border-radius:50%; background:var(--accent); color:var(--accent-ink);
+                      display:grid; place-items:center; font-weight:700; font-size:.8rem; }
+  .tips { margin-top:40px; padding-top:20px; border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; }
+  .tips h2 { font-size:1rem; color:var(--ink); margin:0 0 8px; }
+  .tips ul { margin:0; padding-left:18px; display:grid; gap:4px; }
+  .bits { margin-top:16px; padding:14px 16px; background:var(--bg); border:1px solid var(--line); border-radius:8px;
+          font:.9rem/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-x:auto; white-space:pre; }
+  .bits .k { color:var(--accent); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .panel h3 { margin:0; font-size:1rem; }
+  .panel textarea { flex:1; min-height:150px; }
+  .panel .hint { margin:0; }
+  .panel > button { align-self:flex-start; }
+  .panel.drop { align-items:center; justify-content:center; text-align:center; }
+  .stack { display:grid; gap:16px; margin-bottom:16px; }
+  .section-title { margin:32px 0 12px; font-size:1.2rem; }
+  .row-inline { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-end; }
+  .row-inline .grow { flex:1 1 240px; }
+  .row-inline label.chk { display:flex; gap:8px; align-items:center; font-weight:500; padding-bottom:10px; }
+  .panel label.t { font-weight:600; }
+  @media (max-width:760px) { .methods { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Message &amp; Image Encrypter</h1>
+  <p class="sub">Conceal an image or an AES-256 encrypted message inside a cover image using least-significant-bit steganography. JPEG is not supported.</p>
+
+  <section class="explain" aria-labelledby="exH">
+    <h2 id="exH">Overview</h2>
+    <p>Each pixel stores red, green, and blue values from 0 to 255, or 8 bits per channel. The lowest bits contribute almost nothing to the color you see, so they can carry hidden data without visibly changing the image.</p>
+    <div class="methods">
+      <div class="method">
+        <h3>Image mode</h3>
+        <ol class="steps">
+          <li>Retain the high-order bits of each cover pixel.</li>
+          <li>Shift the secret pixel's high-order bits into the low-order positions.</li>
+          <li>Combine both to produce the encoded pixel.</li>
+          <li>Decryption extracts the low-order bits and shifts them back up.</li>
+        </ol>
+      </div>
+      <div class="method">
+        <h3>Message mode</h3>
+        <ol class="steps">
+          <li>Derive a 256-bit key from your password using PBKDF2 (200,000 iterations of SHA-256).</li>
+          <li>Encrypt the text with AES-256-GCM using a random salt and IV.</li>
+          <li>Scatter the ciphertext bits across the image with a password-seeded permutation.</li>
+          <li>Embed each bit in a channel's least significant bit, with optional LSB matching (±1).</li>
+        </ol>
+      </div>
+    </div>
+    <div class="bits" aria-label="Worked example of encoding one channel with 4 bits"><span class="k">Cover</span>     1011 0110
+<span class="k">Secret</span>    0101 1100
+<span class="k">Encoded</span>   1011 0101</div>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tabImg" aria-selected="true">Image</button>
+    <button class="tab" role="tab" id="tabMsg" aria-selected="false">Message</button>
+  </div>
+
+  <div class="mode" id="imgMode">
+  <div class="inputs">
+    <div class="drop" id="dropCover">
+      <input type="file" accept="image/png,image/*" aria-label="Choose cover image">
+      <div class="prompt"><strong>Cover image</strong><span>Drop an image here or click to browse</span></div>
+    </div>
+    <div class="drop" id="dropSecret">
+      <input type="file" accept="image/png,image/*" aria-label="Choose secret image">
+      <div class="prompt"><strong>Secret image</strong><span>Drop an image here or click to browse</span></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="slider">
+      <label for="bits">Bits of secret hidden per color <output id="bitsOut">4</output></label>
+      <input type="range" id="bits" min="1" max="7" value="4">
+      <p class="hint">Low = cover looks perfect, secret is rough. High = secret is clear, cover shows noise.</p>
+    </div>
+    <div class="slider">
+      <label for="fill" style="justify-content:flex-start;gap:8px;"><input type="checkbox" id="fill" checked> Brighten decrypted image</label>
+      <p class="hint">Fills the lost low bits with a midpoint value so the result isn't darker than the original.</p>
+    </div>
+    <button id="go" disabled>Encode and decode</button>
+  </div>
+  <p class="error" id="err" role="alert"></p>
+
+  <section class="results" id="results" aria-live="polite">
+    <h2>Results</h2>
+    <div class="grid">
+      <div class="card"><h3>Encoded image</h3><p>Looks like the cover, but holds the secret.</p><canvas id="encCanvas"></canvas><a class="dl" id="dlEnc" download="encoded.png" href="#">Download encoded image</a></div>
+      <div class="card"><h3>Decrypted secret</h3><p>Pulled back out of the encoded image.</p><canvas id="decCanvas"></canvas><a class="dl" id="dlDec" download="decrypted.png" href="#">Download decrypted image</a></div>
+    </div>
+    <div class="compare">
+      <div class="card"><h3>Cover vs. encoded</h3><p>Move your pointer across to compare. Left is the original cover, right is the encoded version.</p><canvas id="cmpCanvas"></canvas></div>
+    </div>
+  </section>
+  </div>
+
+  <div class="mode" id="msgMode" hidden>
+    <h2 class="section-title" style="margin-top:0">Encrypt a message</h2>
+    <div class="two stack">
+      <div class="panel drop" id="dropMsgCover">
+        <input type="file" accept="image/png,image/*" aria-label="Choose cover image for message">
+        <div class="prompt"><strong>Cover image</strong><span>Drop an image here or click to browse</span></div>
+      </div>
+      <div class="panel">
+        <label class="t" for="msgText">Message</label>
+        <textarea id="msgText" placeholder="Enter the text to encrypt"></textarea>
+        <p class="hint" id="capInfo">Choose a cover image to see how much text fits.</p>
+      </div>
+    </div>
+    <div class="panel stack" style="margin-bottom:16px">
+      <div class="row-inline">
+        <div class="grow">
+          <label class="t" for="msgPass">Password</label>
+          <input type="password" id="msgPass" autocomplete="off" placeholder="Encrypts the message and picks where bits go">
+        </div>
+        <label class="chk"><input type="checkbox" id="matching" checked> LSB matching (±1)</label>
+        <button id="mHide" disabled>Encrypt and embed</button>
+      </div>
+      <p class="error" id="mErr" role="alert" style="margin:0"></p>
+    </div>
+
+    <section class="results" id="mResults" aria-live="polite">
+      <div class="panel" style="margin-bottom:16px">
+        <h3>Encoded image</h3>
+        <p class="stat" id="mStats" style="margin:0"></p>
+        <canvas id="mCanvas" style="width:100%;height:auto;border-radius:6px"></canvas>
+        <a class="dl" id="mDl" download="message-hidden.png" href="#">Download encoded image</a>
+      </div>
+    </section>
+
+    <h2 class="section-title">Decrypt a message</h2>
+    <div class="two stack">
+      <div class="panel drop" id="dropExtract">
+        <input type="file" accept="image/png" aria-label="Choose encoded image">
+        <div class="prompt"><strong>Encoded image</strong><span>Drop the encoded image</span></div>
+      </div>
+      <div class="panel">
+        <label class="t" for="exPass">Password</label>
+        <input type="password" id="exPass" autocomplete="off" placeholder="The password used when hiding">
+        <button id="mExtract" disabled>Extract and decrypt</button>
+        <p class="error" id="eErr" role="alert" style="margin:0"></p>
+      </div>
+    </div>
+    <div class="panel">
+      <label class="t" for="exOut">Decrypted message</label>
+      <textarea id="exOut" readonly placeholder="The decrypted message will appear here"></textarea>
+    </div>
+  </div>
+  <footer class="tips">
+    <h2>Tips</h2>
+    <ul>
+      <li>Hiding more bits per channel gives a clearer secret image but adds visible noise to the cover.</li>
+      <li>PSNR quantifies how much the cover changed. Values above roughly 40 dB are imperceptible to the eye.</li>
+    </ul>
+  </footer>
+</main>
+
+<script>
+function encodeChannel(cover, secret, n) {
+  const coverHigh = cover & (0xFF << n) & 0xFF;
+  const secretHigh = secret >> (8 - n);
+  return coverHigh | secretHigh;
+}
+function decodeChannel(encoded, n, fill) {
+  const v = (encoded & ((1 << n) - 1)) << (8 - n);
+  return fill ? v | (1 << (7 - n)) : v;
+}
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not read that image."));
+    img.src = URL.createObjectURL(file);
+  });
+}
+function toCanvas(img, w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const cx = c.getContext("2d");
+  cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h);
+  cx.drawImage(img, 0, 0, w, h);
+  return c;
+}
+
+function encrypt(coverImg, secretImg, n) {
+  const w = coverImg.naturalWidth, h = coverImg.naturalHeight;
+  const cCanvas = toCanvas(coverImg, w, h);
+  const sCanvas = toCanvas(secretImg, w, h);
+  const ctx = cCanvas.getContext("2d");
+  const cData = ctx.getImageData(0, 0, w, h);
+  const sData = sCanvas.getContext("2d").getImageData(0, 0, w, h);
+  const cd = cData.data, sd = sData.data;
+  for (let i = 0; i < cd.length; i += 4) {
+    cd[i]     = encodeChannel(cd[i],     sd[i],     n);
+    cd[i + 1] = encodeChannel(cd[i + 1], sd[i + 1], n);
+    cd[i + 2] = encodeChannel(cd[i + 2], sd[i + 2], n);
+    cd[i + 3] = 255;
+  }
+  ctx.putImageData(cData, 0, 0);
+  return cCanvas;
+}
+function decrypt(encCanvas, n, fill) {
+  const w = encCanvas.width, h = encCanvas.height;
+  const out = toCanvas(encCanvas, w, h);
+  const ctx = out.getContext("2d");
+  const data = ctx.getImageData(0, 0, w, h);
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i]     = decodeChannel(d[i],    n, fill);
+    d[i + 1] = decodeChannel(d[i + 1],n, fill);
+    d[i + 2] = decodeChannel(d[i + 2],n, fill);
+  }
+  ctx.putImageData(data, 0, 0);
+  return out;
+}
+
+const state = { cover:null, secret:null, coverCanvas:null, encoded:null };
+const $ = id => document.getElementById(id);
+const goBtn = $("go"), err = $("err");
+
+function setupDrop(el, key) {
+  const input = el.querySelector("input");
+  async function handle(file) {
+    if (!file) return;
+    try {
+      const img = await loadImage(file);
+      state[key] = img;
+      el.classList.add("filled");
+      el.querySelector(".prompt").innerHTML = "";
+      const thumb = document.createElement("img");
+      thumb.src = img.src; thumb.alt = key + " preview";
+      const name = document.createElement("div");
+      name.className = "name"; name.textContent = file.name;
+      el.querySelector(".prompt").append(thumb, name);
+      err.textContent = "";
+      goBtn.disabled = !(state.cover && state.secret);
+    } catch (e) { err.textContent = e.message; }
+  }
+  input.addEventListener("change", () => handle(input.files[0]));
+  ["dragenter","dragover"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.remove("over"); }));
+  el.addEventListener("drop", e => handle(e.dataTransfer.files[0]));
+}
+setupDrop($("dropCover"), "cover");
+setupDrop($("dropSecret"), "secret");
+
+$("bits").addEventListener("input", e => { $("bitsOut").textContent = e.target.value; });
+
+function paint(canvasEl, source) {
+  canvasEl.width = source.width; canvasEl.height = source.height;
+  canvasEl.getContext("2d").drawImage(source, 0, 0);
+}
+
+function drawCompare(x) {
+  const c = $("cmpCanvas"), ctx = c.getContext("2d");
+  const split = Math.round(c.width * x);
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.drawImage(state.coverCanvas, 0, 0, split, c.height, 0, 0, split, c.height);
+  ctx.drawImage(state.encoded, split, 0, c.width - split, c.height, split, 0, c.width - split, c.height);
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(split - 1, 0, 2, c.height);
+}
+
+goBtn.addEventListener("click", () => {
+  const n = parseInt($("bits").value, 10);
+  const w = state.cover.naturalWidth, h = state.cover.naturalHeight;
+  if (w * h > 16000000) { err.textContent = "That cover image is very large. Try one under 4000 x 4000."; return; }
+  err.textContent = "";
+  state.coverCanvas = toCanvas(state.cover, w, h);
+  state.encoded = encrypt(state.cover, state.secret, n);
+  const decoded = decrypt(state.encoded, n, $("fill").checked);
+
+  paint($("encCanvas"), state.encoded);
+  paint($("decCanvas"), decoded);
+  $("dlEnc").href = state.encoded.toDataURL("image/png");
+  $("dlDec").href = decoded.toDataURL("image/png");
+
+  const c = $("cmpCanvas");
+  c.width = w; c.height = h;
+  drawCompare(0.5);
+
+  $("results").classList.add("show");
+  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+$("cmpCanvas").addEventListener("pointermove", e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  drawCompare(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
+});
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+const MAGIC = 0xA55A, HEADER_BITS = 48, CRYPTO_OVERHEAD = 16 + 12 + 16;
+const PBKDF2_ITERS = 200000;
+const capacityBytes = (w, h) => Math.floor((w * h * 3 - HEADER_BITS) / 8);
+const maxTextBytes = (w, h) => Math.max(0, capacityBytes(w, h) - CRYPTO_OVERHEAD);
+
+async function pbkdf2(pw, salt) {
+  if (!window.crypto || !crypto.subtle) throw new Error("Web Crypto is unavailable. Open this page in a modern browser over https or as a local file.");
+  return crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits", "deriveKey"]);
+}
+async function aesKey(pw, salt) {
+  const base = await pbkdf2(pw);
+  return crypto.subtle.deriveKey({ name:"PBKDF2", salt, iterations:PBKDF2_ITERS, hash:"SHA-256" }, base,
+    { name:"AES-GCM", length:256 }, false, ["encrypt", "decrypt"]);
+}
+async function positionSeed(pw) {
+  const base = await pbkdf2(pw);
+  const bits = await crypto.subtle.deriveBits({ name:"PBKDF2", salt:enc.encode("stego-positions-v1"), iterations:PBKDF2_ITERS, hash:"SHA-256" }, base, 128);
+  return new Uint32Array(bits);
+}
+async function encryptText(text, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, await aesKey(pw, salt), enc.encode(text)));
+  const out = new Uint8Array(28 + ct.length); out.set(salt, 0); out.set(iv, 16); out.set(ct, 28);
+  return out;
+}
+async function decryptText(payload, pw) {
+  try {
+    const salt = payload.slice(0, 16), iv = payload.slice(16, 28), ct = payload.slice(28);
+    return dec.decode(await crypto.subtle.decrypt({ name:"AES-GCM", iv }, await aesKey(pw, salt), ct));
+  } catch (e) { throw new Error("Wrong password, or the image was modified. Authentication failed."); }
+}
+
+function sfc32(a, b, c, d) {
+  return () => { a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+    let t = (a + b) | 0; a = b ^ b >>> 9; b = (c + (c << 3)) | 0; c = (c << 21 | c >>> 11); d = (d + 1) | 0; t = (t + d) | 0; c = (c + t) | 0;
+    return (t >>> 0) / 4294967296; };
+}
+function makePicker(w, h, seed) {
+  const n = w * h * 3, arr = new Uint32Array(n), r = sfc32(seed[0], seed[1], seed[2], seed[3]);
+  for (let i = 0; i < 12; i++) r();
+  for (let p = 0, k = 0; p < w * h; p++) for (let c = 0; c < 3; c++) arr[k++] = p * 4 + c;
+  let i = 0;
+  return () => { const j = i + Math.floor(r() * (n - i)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; return arr[i++]; };
+}
+
+function embedPayload(canvas, payload, seed, matching) {
+  const w = canvas.width, h = canvas.height, ctx = canvas.getContext("2d");
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, orig = new Uint8ClampedArray(d);
+  const next = makePicker(w, h, seed);
+  const putBit = bit => {
+    const pos = next(); let v = d[pos];
+    if ((v & 1) !== bit) {
+      if (matching) v += v === 0 ? 1 : v === 255 ? -1 : (Math.random() < 0.5 ? 1 : -1);
+      else v = (v & 0xFE) | bit;
+      d[pos] = v;
+    }
+  };
+  const putInt = (val, bits) => { for (let b = bits - 1; b >= 0; b--) putBit((val >>> b) & 1); };
+  putInt(MAGIC, 16); putInt(payload.length, 32);
+  for (const byte of payload) putInt(byte, 8);
+  ctx.putImageData(img, 0, 0);
+  let se = 0;
+  for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) { const e = d[i + c] - orig[i + c]; se += e * e; }
+  const mse = se / (w * h * 3);
+  return mse === 0 ? Infinity : 10 * Math.log10(255 * 255 / mse);
+}
+
+function extractPayload(canvas, seed) {
+  const w = canvas.width, h = canvas.height;
+  const d = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+  const next = makePicker(w, h, seed);
+  const getInt = bits => { let v = 0; for (let b = 0; b < bits; b++) v = v * 2 + (d[next()] & 1); return v; };
+  if (getInt(16) !== MAGIC) throw new Error("No message found. Check the password and that the PNG wasn't re-saved as JPEG or resized.");
+  const len = getInt(32);
+  if (len < CRYPTO_OVERHEAD || len > capacityBytes(w, h)) throw new Error("No message found. Check the password.");
+  const out = new Uint8Array(len);
+  for (let i = 0; i < len; i++) out[i] = getInt(8);
+  return out;
+}
+
+const msgState = { cover:null, extract:null };
+function setupSimpleDrop(el, key, after) {
+  const input = el.querySelector("input");
+  async function handle(file) {
+    if (!file) return;
+    try {
+      const img = await loadImage(file);
+      msgState[key] = img;
+      el.classList.add("filled");
+      const pr = el.querySelector(".prompt"); pr.innerHTML = "";
+      const t = document.createElement("img"); t.src = img.src; t.alt = "preview";
+      const nm = document.createElement("div"); nm.className = "name"; nm.textContent = file.name;
+      pr.append(t, nm); after();
+    } catch (e) { alert(e.message); }
+  }
+  input.addEventListener("change", () => handle(input.files[0]));
+  ["dragenter","dragover"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.remove("over"); }));
+  el.addEventListener("drop", e => handle(e.dataTransfer.files[0]));
+}
+function updateMsgButtons() {
+  const c = msgState.cover;
+  $("capInfo").textContent = c ? "This cover can hold about " + maxTextBytes(c.naturalWidth, c.naturalHeight).toLocaleString() + " bytes of text (after encryption overhead)." : "Choose a cover image to see how much text fits.";
+  $("mHide").disabled = !c;
+  $("mExtract").disabled = !msgState.extract;
+}
+setupSimpleDrop($("dropMsgCover"), "cover", updateMsgButtons);
+setupSimpleDrop($("dropExtract"), "extract", updateMsgButtons);
+
+$("mHide").addEventListener("click", async () => {
+  const text = $("msgText").value, pw = $("msgPass").value, e = $("mErr"), btn = $("mHide");
+  if (!text) { e.textContent = "Enter a message to encrypt."; return; }
+  if (!pw) { e.textContent = "Enter a password."; return; }
+  const c = msgState.cover;
+  if (enc.encode(text).length > maxTextBytes(c.naturalWidth, c.naturalHeight)) { e.textContent = "Message too long for this cover. Use a larger image or shorter text."; return; }
+  e.textContent = ""; btn.disabled = true; btn.textContent = "Encrypting...";
+  try {
+    const [payload, seed] = await Promise.all([encryptText(text, pw), positionSeed(pw)]);
+    const canvas = toCanvas(c, c.naturalWidth, c.naturalHeight);
+    const psnr = embedPayload(canvas, payload, seed, $("matching").checked);
+    paint($("mCanvas"), canvas);
+    $("mDl").href = canvas.toDataURL("image/png");
+    $("mStats").innerHTML = "Encrypted with AES-256-GCM and hid <b>" + payload.length + "</b> bytes. PSNR: <b>" + (psnr === Infinity ? "∞" : psnr.toFixed(2) + " dB") + "</b> (above ~40 dB is visually imperceptible).";
+    $("mResults").classList.add("show");
+  } catch (err) { e.textContent = err.message; }
+  btn.disabled = false; btn.textContent = "Encrypt and embed";
+});
+
+$("mExtract").addEventListener("click", async () => {
+  const e = $("eErr"), im = msgState.extract, btn = $("mExtract");
+  e.textContent = ""; $("exOut").value = "";
+  if (!$("exPass").value) { e.textContent = "Enter the password."; return; }
+  btn.disabled = true; btn.textContent = "Decrypting...";
+  try {
+    const canvas = toCanvas(im, im.naturalWidth, im.naturalHeight);
+    const payload = extractPayload(canvas, await positionSeed($("exPass").value));
+    $("exOut").value = await decryptText(payload, $("exPass").value);
+  } catch (err) { e.textContent = err.message; }
+  btn.disabled = false; btn.textContent = "Extract and decrypt";
+});
+
+function showMode(which) {
+  const img = which === "img";
+  $("imgMode").hidden = !img; $("msgMode").hidden = img;
+  $("tabImg").setAttribute("aria-selected", img); $("tabMsg").setAttribute("aria-selected", !img);
+}
+$("tabImg").addEventListener("click", () => showMode("img"));
+$("tabMsg").addEventListener("click", () => showMode("msg"));
+</script>
+</body>
+</html>
