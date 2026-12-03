@@ -1,5 +1,6 @@
 # Message & Image Encrypter
 live link: https://ruoxidan.github.io/message-image-encrypter/
+
 A client-side tool that hides an image or an encrypted message inside a cover image using LSB steganography. Single HTML file, no dependencies.
 
 ## Features
